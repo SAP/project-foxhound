@@ -1,0 +1,36 @@
+# Check that every taint source and sink used in the code has a
+# tainting.source.* / tainting.sink.* pref in kSourcePrefs / kSinkPrefs.
+name: Taint prefs
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - '**.cpp'
+      - '**.h'
+      - '**.mm'
+      - 'modules/libpref/init/StaticPrefList.yaml'
+      - 'taint/misc/check_taint_prefs.py'
+      - '.github/workflows/taint-prefs.yml'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - '**.cpp'
+      - '**.h'
+      - '**.mm'
+      - 'modules/libpref/init/StaticPrefList.yaml'
+      - 'taint/misc/check_taint_prefs.py'
+      - '.github/workflows/taint-prefs.yml'
+  workflow_dispatch:
+
+jobs:
+  check-taint-prefs:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Check taint source and sink prefs
+        run: python3 taint/misc/check_taint_prefs.py
