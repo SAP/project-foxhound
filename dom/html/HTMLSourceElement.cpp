@@ -75,7 +75,7 @@ nsresult HTMLSourceElement::CheckTaintSinkSetAttr(int32_t aNamespaceID, nsAtom* 
                                                  const nsAString& aValue) {
   if (aNamespaceID == kNameSpaceID_None &&
       (aName == nsGkAtoms::src || aName == nsGkAtoms::srcset)) {
-    // Foxhound: img.src / img.srcset sink
+    // Foxhound: source.src / source.srcset sink
     const char* sink = (aName == nsGkAtoms::src) ? "source.src" : "source.srcset";
     ReportTaintSink(aValue, sink, this);
   }
