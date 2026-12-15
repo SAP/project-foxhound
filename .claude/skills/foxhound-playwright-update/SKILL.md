@@ -203,9 +203,21 @@ Known failures, not regressions:
   strings are larger. These are filtered automatically.
 - WPT: `third_party/test262/test/staging/sm/RegExp/match-trace`. `addTaintToArray`
   reads the user-returned result observably.
+- jit-test: `heap-analysis/byteSize-of-string.js` fails 115 size assertions, because
+  Foxhound strings are larger. It fails on `main` too.
+- jstests: `shell/os.js` can time out (60 s) under the load of a full parallel run.
+  Rerun it alone before counting it.
+- WPT: `html/semantics/embedded-content/the-object-element/object-param-url.html`
+  (a PDF in `<object>`) times out on Foxhound since at least Firefox 153, but passes on
+  stock Firefox.
 - WPT intermittents seen on both builds: `bfcache/embedded-*`,
   `html/cross-origin-opener-policy/coop-noopener-allow-popups.https.html`,
-  `html/canvas/.../fill_alpha_false.html`.
+  `html/canvas/.../fill_alpha_false.html`, `customizable-select/picker-icon-animation.html`,
+  `update-rendering/child-document-raf-order.html`.
+
+For the suites the baseline skipped (jstests, jit-test), check whether a failure is
+new by running that single test on the main checkout's build before calling it a
+regression.
 
 A WPT difference only counts once it survives `rerun` and diverges in
 `repeat-tally.txt`. Load-induced ERROR/TIMEOUT clusters at `--processes 16` are noise.
