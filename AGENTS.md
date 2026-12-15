@@ -83,3 +83,5 @@ This usually results in multiple conflicts in files due to instrumentation code.
   - Keep the Foxhound taint-propagation logic
   - Minimize changes to Firefox code
   - Always refer to the upstream firefox commit
+
+To update Foxhound to the Firefox release of a new Playwright version, use the `foxhound-playwright-update` skill (`.claude/skills/foxhound-playwright-update/SKILL.md`). Test and WPT runners for it live in `taint/scripts/`.
