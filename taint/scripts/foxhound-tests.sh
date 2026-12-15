@@ -139,16 +139,19 @@ suite_wpt() {
 # this file while a detached run is in flight cannot derail that run.
 main() {
   cd "$SRC" || exit 1
+  local failed=0
   status_log "$ST" "start: HEAD $(git rev-parse --short HEAD), objdir $OBJDIR, suites: ${SUITES[*]}"
   for s in "${SUITES[@]}"; do
     status_log "$ST" "[$s] start"
     "suite_$s" >> "$OUT/$s.log" 2>&1
     rc=$?
+    [ $rc -eq 0 ] || failed=1
     n=$(grep -c 'TEST-UNEXPECTED-' "$OUT/$s.log")
     status_log "$ST" "[$s] exit=$rc unexpected=$n"
     printf '%-16s exit=%-3s TEST-UNEXPECTED=%s\n' "$s" "$rc" "$n" >> "$SUMMARY"
   done
   status_log "$ST" "DONE"
+  return $failed
 }
 
 main
