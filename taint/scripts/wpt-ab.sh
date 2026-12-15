@@ -76,6 +76,12 @@ prepare_stock() {
     log "stock build up to date"
     return 0
   fi
+  if [ -d "$STOCK/obj-ff-release" ]; then
+    # A different commit usually means a merge-day CLOBBER, which mach refuses
+    # to build over.
+    log "clobbering stock objdir (built for another commit)"
+    (cd "$STOCK" && ./mach --no-interactive clobber > "$OUT/stock-clobber.log" 2>&1) || { log "ABORT: stock clobber failed"; return 1; }
+  fi
   log "building stock tree (log: $OUT/stock-build.log)"
   (cd "$STOCK" && ./mach build > "$OUT/stock-build.log" 2>&1) || { log "ABORT: stock build failed"; return 1; }
   echo "$FIREFOX_UPSTREAM_COMMIT" > "$STAMP"
