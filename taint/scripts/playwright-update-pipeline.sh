@@ -16,7 +16,7 @@ DETACH=
 ARGS=("$@")
 while [ $# -gt 0 ]; do
   case "$1" in
-    --out) OUT=$(readlink -f "$2"); shift 2;;
+    --out) OUT=$(realpath -m "$2"); shift 2;;
     --from) FROM=$2; shift 2;;
     --to) TO=$2; shift 2;;
     --clobber) CLOBBER=1; shift;;
@@ -82,20 +82,27 @@ stage_full() {
   "$SCRIPTS/foxhound-tests.sh" --out "$OUT/tests" jstests jit-test jstestbrowser
 }
 
-cd "$SRC" || exit 1
-log "start: HEAD $(git rev-parse --short HEAD) ($(git rev-parse --abbrev-ref HEAD)), stages $FROM..$TO"
-running=
-for s in $STAGES; do
-  [ "$s" = "$FROM" ] && running=1
-  [ -n "$running" ] || continue
-  log "[$s] start"
-  "stage_$s"
-  rc=$?
-  log "[$s] exit=$rc"
-  if [ $rc -ne 0 ] && [[ "$s" == build* ]]; then
-    log "STOPPED: fix $s, then rerun with --from $s"
-    exit $rc
-  fi
-  [ "$s" = "$TO" ] && break
-done
-log "DONE"
+# Everything runs from main() so bash parses it in full up front: editing
+# this file while a detached run is in flight cannot derail that run.
+main() {
+  cd "$SRC" || exit 1
+  log "start: HEAD $(git rev-parse --short HEAD) ($(git rev-parse --abbrev-ref HEAD)), stages $FROM..$TO"
+  running=
+  for s in $STAGES; do
+    [ "$s" = "$FROM" ] && running=1
+    [ -n "$running" ] || continue
+    log "[$s] start"
+    "stage_$s"
+    rc=$?
+    log "[$s] exit=$rc"
+    if [ $rc -ne 0 ] && [[ "$s" == build* ]]; then
+      log "STOPPED: fix $s, then rerun with --from $s"
+      exit $rc
+    fi
+    [ "$s" = "$TO" ] && break
+  done
+  log "DONE"
+}
+
+main
+exit

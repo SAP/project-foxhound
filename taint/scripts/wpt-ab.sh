@@ -15,8 +15,8 @@ PROCESSES=16
 ARGS=("$@")
 while [ $# -gt 0 ]; do
   case "$1" in
-    --out) OUT=$(readlink -f "$2"); shift 2;;
-    --stock-tree) STOCK=$(readlink -f "$2"); shift 2;;
+    --out) OUT=$(realpath -m "$2"); shift 2;;
+    --stock-tree) STOCK=$(realpath -m "$2"); shift 2;;
     --full) FULL=1; shift;;
     --processes) PROCESSES=$2; shift 2;;
     --detach) DETACH=1; shift;;
@@ -121,24 +121,31 @@ EOF
   log "[tally] $(grep -c '^DIVERGES' "$OUT/repeat-tally.txt") tests/subtests with disjoint status sets"
 }
 
-log "start: foxhound HEAD $(git -C "$SRC" rev-parse --short HEAD), stock $FIREFOX_UPSTREAM_COMMIT, selection: ${SELECT[*]}"
-prepare_stock || exit 1
-for b in "$FOXHOUND_BIN" "$STOCK_BIN"; do
-  "$b" --version > /dev/null 2>&1 || { log "ABORT: $b missing or broken"; exit 1; }
-done
+# Everything runs from main() so bash parses it in full up front: editing
+# this file while a detached run is in flight cannot derail that run.
+main() {
+  log "start: foxhound HEAD $(git -C "$SRC" rev-parse --short HEAD), stock $FIREFOX_UPSTREAM_COMMIT, selection: ${SELECT[*]}"
+  prepare_stock || exit 1
+  for b in "$FOXHOUND_BIN" "$STOCK_BIN"; do
+    "$b" --version > /dev/null 2>&1 || { log "ABORT: $b missing or broken"; exit 1; }
+  done
 
-wpt main-stock   "$STOCK" --processes "$PROCESSES" --retry-unexpected 1 "${SELECT[@]}"
-wpt main-tainted "$SRC"   --processes "$PROCESSES" --retry-unexpected 1 "${SELECT[@]}"
-compare main
+  wpt main-stock   "$STOCK" --processes "$PROCESSES" --retry-unexpected 1 "${SELECT[@]}"
+  wpt main-tainted "$SRC"   --processes "$PROCESSES" --retry-unexpected 1 "${SELECT[@]}"
+  compare main
 
-if [ -s "$OUT/main-include.txt" ]; then
-  wpt rerun-stock   "$STOCK" --processes 4 --retry-unexpected 3 --include-file "$OUT/main-include.txt"
-  wpt rerun-tainted "$SRC"   --processes 4 --retry-unexpected 3 --include-file "$OUT/main-include.txt"
-  compare rerun
-  if [ -s "$OUT/rerun-include.txt" ]; then
-    wpt repeat-stock   "$STOCK" --processes 1 --repeat 5 --include-file "$OUT/rerun-include.txt"
-    wpt repeat-tainted "$SRC"   --processes 1 --repeat 5 --include-file "$OUT/rerun-include.txt"
-    tally
+  if [ -s "$OUT/main-include.txt" ]; then
+    wpt rerun-stock   "$STOCK" --processes 4 --retry-unexpected 3 --include-file "$OUT/main-include.txt"
+    wpt rerun-tainted "$SRC"   --processes 4 --retry-unexpected 3 --include-file "$OUT/main-include.txt"
+    compare rerun
+    if [ -s "$OUT/rerun-include.txt" ]; then
+      wpt repeat-stock   "$STOCK" --processes 1 --repeat 5 --include-file "$OUT/rerun-include.txt"
+      wpt repeat-tainted "$SRC"   --processes 1 --repeat 5 --include-file "$OUT/rerun-include.txt"
+      tally
+    fi
   fi
-fi
-log "DONE"
+  log "DONE"
+}
+
+main
+exit

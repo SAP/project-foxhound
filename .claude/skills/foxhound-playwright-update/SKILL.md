@@ -98,6 +98,37 @@ Foxhound never touched should not conflict. If one does, take theirs. Commit the
 merge once every conflict is resolved, and list the conflicted files with a one-line
 resolution note in the merge commit message.
 
+Conflict kinds seen so far, and how to handle them:
+- **Include reordering** (upstream sorts includes): take upstream's block, then add
+  the Foxhound includes (`nsTaintingUtils.h`, `Taint.h`, `nsITaintawareInputStream.h`, ...).
+- **Signature or code changes next to a taint hook**: keep upstream's code verbatim
+  and put the Foxhound lines back around it.
+- **An instrumented function refactored upstream**, such as `T_EscapeURL` becoming
+  `EscapeURLLoop` in 1.63 or `SplitHelper` being rewritten: start from upstream's new
+  code and re-apply each Foxhound edit as an asserted string replacement. Keep the
+  semantics of `main`. Don't fix taint bugs inside the merge; list them for later.
+- **modify/delete**, where upstream deleted a file Foxhound touched: if the Foxhound
+  delta is trivial (includes, comments), take the deletion. If it holds taint logic,
+  find where upstream moved the code with `git log $OLD..<sha> --stat -- <path>`.
+- **Moved code that git cannot follow.** If upstream moves a function to another
+  file, the old copy shows as a conflict or a deletion, and the new copy arrives
+  *without* the Foxhound edits. Search for the symbol with `git log $OLD..<sha> -S<symbol>`.
+  In 1.63, `GetURIAttr` moved from `nsGenericHTMLElement.cpp` to `Element.cpp`.
+
+Use a small splice helper (replace lines a..b with a file) rather than hand-editing
+large conflict regions. Handle hunks bottom-up so line numbers stay valid, and
+`grep -c '^<<<<<<<'` each file before `git add`.
+
+After committing, look for instrumentation that a *clean* merge dropped:
+
+```sh
+taint/scripts/check-dropped-instrumentation.sh $OLD origin/main HEAD
+```
+
+It lists files whose foxhound/taint line count went down. Review every line it
+prints. Expect false positives, for example upstream identifiers containing "Taint"
+or a superseded Foxhound tweak.
+
 ## 5. `.PLAYWRIGHT_VERSION`
 
 Separate commit `Foxhound: Update .PLAYWRIGHT_VERSION to v1.X.Y`:
@@ -131,6 +162,11 @@ record their results and continue. Logs:
 
 Save a memory entry pointing at the status file while it runs.
 
+Do not edit `taint/scripts/*` in a tree whose pipeline is running. The scripts run
+from `main()` so an edit won't derail a run, but the run still uses the old code.
+The `playwright` stage extracts patches with `git archive`, so parallel runs don't
+fight over the shared `../playwright` clone.
+
 **Build failures.** Fix each one in its own commit,
 `Foxhound: Fix <what> after upstream <change>`. Typical causes from past updates:
 - upstream changed the signature of an instrumented function: `OnTransportAndData`,
@@ -138,7 +174,11 @@ Save a memory entry pointing at the status file while it runs.
 - upstream inlined or moved something Foxhound also defines: `Finalize` in
   `nsTSubstring.h`, `NonVoidStringToJsval`;
 - DOM node size `static_assert`s shifted because Foxhound adds taint fields;
-- upstream removed an API Foxhound still uses (`Unused <<`).
+- upstream removed an API Foxhound still uses (`Unused <<`);
+- an upstream refactor broke Foxhound-only code that merged cleanly. In 1.63,
+  `ScriptSource::md5Checksum` (in `JSScript.cpp`) had to move to the `DataReader` API
+  after Bug 2053670 removed `PinnedUnits`. Grep Foxhound-only code for the removed
+  APIs before the first build.
 
 To find the upstream change, run `git log $OLD..<sha> -- <file>`. Then restart with
 `--from build` without `--clobber`.
@@ -150,8 +190,11 @@ patches, so re-check that file.
 
 ## 7. Triage
 
-Compare the merge results with a pre-merge baseline: `quick` on the main checkout's
-build, `taint/scripts/foxhound-tests.sh --detach quick`. Present a table to the user:
+Compare the merge results with a pre-merge baseline from the main checkout. Start
+it before resolving conflicts so it overlaps with that work:
+`taint/scripts/playwright-update-pipeline.sh --detach --to quick --out artifacts/pw1X-baseline`.
+If the main objdir needs a clobber (for example a `Merge day clobber` notice in
+`build.log`), add `--clobber`. Present a table to the user:
 
 | suite | test | before | after | guess: Foxhound regression / upstream or intermittent / not fixable |
 

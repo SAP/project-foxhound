@@ -38,7 +38,7 @@ SUITES=()
 ARGS=("$@")
 while [ $# -gt 0 ]; do
   case "$1" in
-    --out) OUT=$(readlink -f "$2"); shift 2;;
+    --out) OUT=$(realpath -m "$2"); shift 2;;
     --detach) DETACH=1; shift;;
     --processes) PROCESSES=$2; shift 2;;
     -h|--help) usage; exit 0;;
@@ -78,12 +78,16 @@ suite_playwright() {
   local pw=${PLAYWRIGHT_DIR:-$(dirname "$SRC")/playwright}
   [ -d "$pw" ] || git clone https://github.com/microsoft/playwright.git "$pw" || return 1
   git -C "$pw" fetch --tags origin || return 1
-  git -C "$pw" checkout --detach "$PLAYWRIGHT_VERSION" || return 1
-  local cfg=$pw/browser_patches/firefox/UPSTREAM_CONFIG.sh base
-  base=$(grep '^BASE_REVISION=' "$cfg" | cut -d'"' -f2)
+  # Extract instead of checking out, so concurrent runs and build.sh's
+  # checkout of the shared clone do not interfere.
+  local patches=$OUT/playwright-$PLAYWRIGHT_VERSION base
+  rm -rf "$patches" && mkdir -p "$patches" || return 1
+  git -C "$pw" archive "$PLAYWRIGHT_VERSION" browser_patches/firefox | tar -x -C "$patches" || return 1
+  patches=$patches/browser_patches/firefox
+  base=$(grep '^BASE_REVISION=' "$patches/UPSTREAM_CONFIG.sh" | cut -d'"' -f2)
   echo "Playwright $PLAYWRIGHT_VERSION expects Firefox $base; .PLAYWRIGHT_VERSION has $FIREFOX_UPSTREAM_COMMIT"
   [ "$base" = "$FIREFOX_UPSTREAM_COMMIT" ] || { echo "TEST-UNEXPECTED-FAIL | playwright | base revision mismatch"; return 1; }
-  git apply --check --verbose --whitespace=nowarn --recount "$pw"/browser_patches/firefox/patches/*
+  git apply --check --verbose --whitespace=nowarn --recount "$patches"/patches/*
 }
 
 suite_gtest() {
@@ -131,14 +135,21 @@ suite_wpt() {
     $WPT_DIRS
 }
 
-cd "$SRC" || exit 1
-status_log "$ST" "start: HEAD $(git rev-parse --short HEAD), objdir $OBJDIR, suites: ${SUITES[*]}"
-for s in "${SUITES[@]}"; do
-  status_log "$ST" "[$s] start"
-  "suite_$s" >> "$OUT/$s.log" 2>&1
-  rc=$?
-  n=$(grep -c 'TEST-UNEXPECTED-' "$OUT/$s.log")
-  status_log "$ST" "[$s] exit=$rc unexpected=$n"
-  printf '%-16s exit=%-3s TEST-UNEXPECTED=%s\n' "$s" "$rc" "$n" >> "$SUMMARY"
-done
-status_log "$ST" "DONE"
+# Everything runs from main() so bash parses it in full up front: editing
+# this file while a detached run is in flight cannot derail that run.
+main() {
+  cd "$SRC" || exit 1
+  status_log "$ST" "start: HEAD $(git rev-parse --short HEAD), objdir $OBJDIR, suites: ${SUITES[*]}"
+  for s in "${SUITES[@]}"; do
+    status_log "$ST" "[$s] start"
+    "suite_$s" >> "$OUT/$s.log" 2>&1
+    rc=$?
+    n=$(grep -c 'TEST-UNEXPECTED-' "$OUT/$s.log")
+    status_log "$ST" "[$s] exit=$rc unexpected=$n"
+    printf '%-16s exit=%-3s TEST-UNEXPECTED=%s\n' "$s" "$rc" "$n" >> "$SUMMARY"
+  done
+  status_log "$ST" "DONE"
+}
+
+main
+exit
