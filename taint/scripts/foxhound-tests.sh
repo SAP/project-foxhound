@@ -55,7 +55,15 @@ mkdir -p "$OUT"
 
 if [ -n "$DETACH" ] && [ -z "${FH_DETACHED:-}" ]; then
   filtered=()
-  for a in "${ARGS[@]}"; do [ "$a" = --detach ] || filtered+=("$a"); done
+  skip=
+  for a in "${ARGS[@]}"; do
+    if [ -n "$skip" ]; then skip=; continue; fi
+    case "$a" in
+      --detach) ;;
+      --out) skip=1;;
+      *) filtered+=("$a");;
+    esac
+  done
   pid=$(detach "$OUT/runner.log" "$0" --out "$OUT" "${filtered[@]}")
   echo "$pid" > "$OUT/pid"
   echo "detached as PID $pid; status: $OUT/status"
